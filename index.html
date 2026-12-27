@@ -379,8 +379,8 @@ function renderNow(grid) {
   const { d, h } = nowSlot();
   const c = grid[d][h], nx = grid[d][(h + 1) % 24];
   const limit = currentThr();
-  let typ = c.n ? `Typisch ${DAYS[d]} ${pad(h)}:00: ${aggLabel()} ${Math.round(c.v)} %` : '';
-  if (c.n && h < 23 && nx.n) typ += ` · ${pad(h+1)}:00: ${Math.round(nx.v)} %`;
+  let typ = c.n ? `Typisch ${DAYS[d]} ${pad(h)}:00: ${aggLabel()} ${Math.round(c.v)}&nbsp;%` : '';
+  if (c.n && h < 23 && nx.n) typ += ` · ${pad(h+1)}:00:&nbsp;${Math.round(nx.v)}&nbsp;%`;
   const typLine = typ ? `<span class="now-line">${typ}</span>` : '';
   const m = latestMeasurement();
   if (!m) {
@@ -391,7 +391,7 @@ function renderNow(grid) {
   const persons = Number.isFinite(m.count) ? ` · ${m.count} Personen` : '';
   if (Date.now() - m.ts > FRESH_MS) {
     el.innerHTML = `<div class="now-badge none">–</div><div class="now-text"><b>Kein aktueller Wert</b>`+
-      `<span class="now-line">Zuletzt ${DAYS[isoDow(m.date)]} ${time}: ${m.pct} %${persons}</span>${typLine}</div>`;
+      `<span class="now-line">Zuletzt ${DAYS[isoDow(m.date)]} ${time}: ${m.pct}&nbsp;%${persons}</span>${typLine}</div>`;
     return;
   }
   const verdict = m.pct <= limit ? 'Gute Zeit zum Trainieren' : m.pct <= limit + 20 ? 'Mittel voll' : 'Gerade voll';
