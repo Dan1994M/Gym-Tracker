@@ -95,6 +95,7 @@
   .now-badge.none { background: var(--panel2); color: var(--muted); font-size: 18px; }
   .now-text b { display:block; font-size:17px; margin-bottom:2px; }
   .now-text span { color: var(--muted); font-size: 13px; }
+  .now-text .now-line { display:block; }
   /* Segment-Filter */
   .seg { display:flex; background: var(--panel2); border:1px solid var(--border); border-radius: 9px; padding: 2px; margin-bottom: 8px; }
   .seg button { flex:1; background: transparent; color: var(--muted); font-weight: 500; min-height: 36px; padding: 6px; font-size: 14px; border-radius: 7px; }
@@ -288,6 +289,9 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Bei geöffneter App regelmäßig aktualisieren
+setInterval(() => { if (!document.hidden) { render(); loadAuto(); } }, 5 * 60 * 1000);
+
 // ISO weekday: 0=Mo ... 6=So
 function isoDow(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
@@ -358,26 +362,41 @@ function color(v) {
 
 function nowSlot() { const n = new Date(); return { d: (n.getDay() + 6) % 7, h: n.getHours() }; }
 
+// Letzte echte Messung (nachgetragene Einträge zählen nicht)
+const FRESH_MS = 90 * 60 * 1000; // Erfassung läuft stündlich
+function latestMeasurement() {
+  let best = null;
+  for (const e of allEntries()) {
+    if (!e.ts || (best && e.ts <= best.ts)) continue;
+    const t = new Date(e.ts);
+    const day = `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
+    if (day === e.date && t.getHours() === +e.hour) best = e;
+  }
+  return best;
+}
 function renderNow(grid) {
   const el = $('nowcard');
   const { d, h } = nowSlot();
-  const c = grid[d][h];
-  // Nächste Stunde zum Vergleich
-  const nx = grid[d][(h + 1) % 24];
+  const c = grid[d][h], nx = grid[d][(h + 1) % 24];
   const limit = currentThr();
-  if (!c.n) {
-    el.innerHTML = `<div class="now-badge none">–</div><div class="now-text"><b>${DAYS[d]} ${pad(h)}:00</b><span>Für diese Stunde noch keine Messungen.</span></div>`;
+  let typ = c.n ? `Typisch ${DAYS[d]} ${pad(h)}:00: ${aggLabel()} ${Math.round(c.v)}&nbsp;%` : '';
+  if (c.n && h < 23 && nx.n) typ += ` · ${pad(h+1)}:00:&nbsp;${Math.round(nx.v)}&nbsp;%`;
+  const typLine = typ ? `<span class="now-line">${typ}</span>` : '';
+  const m = latestMeasurement();
+  if (!m) {
+    el.innerHTML = `<div class="now-badge none">–</div><div class="now-text"><b>Noch keine Messung</b>${typLine}</div>`;
     return;
   }
-  const avg = Math.round(c.v);
-  const verdict = avg <= limit ? 'Gute Zeit zum Trainieren' : avg <= limit + 20 ? 'Mittel voll' : 'Typischerweise voll';
-  let trend = '';
-  if (nx.n) {
-    const na = Math.round(nx.v);
-    trend = ` · ${pad((h+1)%24)}:00: ${aggLabel()} ${na} %` + (na < avg ? ' ↓' : na > avg ? ' ↑' : '');
+  const t = new Date(m.ts), time = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+  const persons = Number.isFinite(m.count) ? ` · ${m.count} Personen` : '';
+  if (Date.now() - m.ts > FRESH_MS) {
+    el.innerHTML = `<div class="now-badge none">–</div><div class="now-text"><b>Kein aktueller Wert</b>`+
+      `<span class="now-line">Zuletzt ${DAYS[isoDow(m.date)]} ${time}: ${m.pct}&nbsp;%${persons}</span>${typLine}</div>`;
+    return;
   }
-  el.innerHTML = `<div class="now-badge" style="background:${color(avg)}">${avg}%</div>`+
-    `<div class="now-text"><b>${verdict}</b><span>${aggLabel()} ${DAYS[d]} ${pad(h)}:00 aus ${c.n} Messungen${trend}</span></div>`;
+  const verdict = m.pct <= limit ? 'Gute Zeit zum Trainieren' : m.pct <= limit + 20 ? 'Mittel voll' : 'Gerade voll';
+  el.innerHTML = `<div class="now-badge" style="background:${color(m.pct)}">${m.pct}%</div>`+
+    `<div class="now-text"><b>${verdict}</b><span class="now-line">Gemessen ${time}${persons}</span>${typLine}</div>`;
 }
 
 function renderHeatmap(grid) {
